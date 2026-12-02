@@ -1,5 +1,6 @@
 package Repository;
 
+import Domain.CererePrietenie;
 import Domain.Prietenie;
 import Domain.Tuple;
 import Domain.Utilizator;
@@ -159,5 +160,17 @@ public class RepositoryFactory {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("Valoare invalida pentru page.size in config.properties: " + prop);
         }
+    }
+    /**
+     * Creates a CererePrietenieDbRepository using the configured database properties.
+     *
+     * @param validator validator for CererePrietenie entities
+     * @return a configured Repository for friend requests
+     */
+    public Repository<Long, CererePrietenie> createCererePrietenieRepository(Validator<CererePrietenie> validator) {
+        String url = properties.getProperty("db.url");
+        String user = properties.getProperty("db.user");
+        String password = properties.getProperty("db.password");
+        return new CererePrietenieDbRepository(validator, url, user, password);
     }
 }

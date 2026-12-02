@@ -1,10 +1,21 @@
 package Service;
 
+import Domain.CererePrietenie;
+import Domain.FriendRequestStatus;
 import Domain.Prietenie;
 import Domain.Tuple;
 import Domain.Utilizator;
+import Repository.CererePrietenieDbRepository;
+import Repository.PagingRepository;
+import Repository.PrietenieDbRepository;
 import Repository.Repository;
 import Repository.RepositoryException;
+import util.paging.Page;
+import util.paging.Pageable;
+import utils.observer.ChangeEventType;
+import utils.observer.EntityChangeEvent;
+import utils.observer.Observable;
+import utils.observer.Observer;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,28 +31,46 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
-import Repository.PagingRepository;
-import Repository.PrietenieDbRepository;
-import util.paging.Page;
-import util.paging.Pageable;
 
 /**
  * Service class handling business logic for the social network.
+ * Implements Observable to notify GUI controllers whenever entities change.
  */
-public class ReteaService {
+public class ReteaService implements Observable<EntityChangeEvent> {
     private final Repository<Long, Utilizator> repoUtilizatori;
     private final Repository<Tuple<Long, Long>, Prietenie> repoPrietenii;
+    private final Repository<Long, CererePrietenie> repoCereri;
+    private final List<Observer<EntityChangeEvent>> observers = new ArrayList<>();
 
     /**
-     * Constructs the ReteaService with user and friendship repositories.
+     * Constructs the ReteaService with user, friendship, and friend request repositories.
+     *
      * @param repoUtilizatori the repository of users
-     * @param repoPrietenii the repository of friendships
+     * @param repoPrietenii   the repository of friendships
+     * @param repoCereri      the repository of friend requests
      */
     public ReteaService(Repository<Long, Utilizator> repoUtilizatori,
-                        Repository<Tuple<Long, Long>, Prietenie> repoPrietenii) {
+                        Repository<Tuple<Long, Long>, Prietenie> repoPrietenii,
+                        Repository<Long, CererePrietenie> repoCereri) {
         this.repoUtilizatori = repoUtilizatori;
         this.repoPrietenii = repoPrietenii;
+        this.repoCereri = repoCereri;
         curataPrieteniiOrfane();
+    }
+
+    @Override
+    public void addObserver(Observer<EntityChangeEvent> e) {
+        observers.add(e);
+    }
+
+    @Override
+    public void removeObserver(Observer<EntityChangeEvent> e) {
+        observers.remove(e);
+    }
+
+    @Override
+    public void notifyObservers(EntityChangeEvent t) {
+        observers.forEach(obs -> obs.update(t));
     }
 
     private <T> Stream<T> toStream(Iterable<T> iterable) {
@@ -67,6 +96,7 @@ public class ReteaService {
 
     /**
      * Finds a user by ID.
+     *
      * @param id the ID of the user
      * @return an Optional containing the user if found
      * @throws RepositoryException if a persistence error occurs
@@ -77,8 +107,9 @@ public class ReteaService {
 
     /**
      * Adds a new user to the network; the ID is generated automatically by the storage layer.
+     *
      * @param firstName the user's first name
-     * @param lastName the user's last name
+     * @param lastName  the user's last name
      * @return the saved Utilizator with its generated ID populated
      * @throws RepositoryException if a database error occurs
      */
@@ -87,16 +118,18 @@ public class ReteaService {
         repoUtilizatori.save(u).ifPresent(existing -> {
             throw new IllegalArgumentException("Utilizatorul nu a putut fi salvat!");
         });
+        notifyObservers(new EntityChangeEvent(ChangeEventType.ADD, u));
         return u;
     }
 
     /**
      * Updates an existing user's first and last name.
-     * @param id the ID of the user to update
+     *
+     * @param id        the ID of the user to update
      * @param firstName the new first name
-     * @param lastName the new last name
+     * @param lastName  the new last name
      * @throws IllegalArgumentException if no user with the given ID exists
-     * @throws RepositoryException if a database error occurs
+     * @throws RepositoryException      if a database error occurs
      */
     public void updateUtilizator(Long id, String firstName, String lastName) {
         Utilizator u = new Utilizator(firstName, lastName);
@@ -104,16 +137,18 @@ public class ReteaService {
         repoUtilizatori.update(u).ifPresent(notFound -> {
             throw new IllegalArgumentException("Nu exista niciun utilizator cu ID-ul " + id + "!");
         });
+        notifyObservers(new EntityChangeEvent(ChangeEventType.UPDATE, u));
     }
 
     /**
      * Removes a user and ensures all of their friendships are removed.
+     *
      * @param id the ID of the user to remove
      * @throws IllegalArgumentException if the user does not exist
-     * @throws RepositoryException if a database error occurs
+     * @throws RepositoryException      if a database error occurs
      */
     public void removeUtilizator(Long id) {
-        repoUtilizatori.delete(id)
+        Utilizator deleted = repoUtilizatori.delete(id)
                 .orElseThrow(() -> new IllegalArgumentException("Nu exista niciun utilizator cu ID-ul " + id + "!"));
 
         // Pentru MEMORY si FILE stergem si din repoPrietenii; in DB sunt sterse deja de ON DELETE CASCADE
@@ -124,14 +159,16 @@ public class ReteaService {
                 .collect(Collectors.toList());
 
         prieteniiDeSters.forEach(repoPrietenii::delete);
+        notifyObservers(new EntityChangeEvent(ChangeEventType.DELETE, deleted));
     }
 
     /**
      * Adds a friendship between two existing users.
+     *
      * @param id1 the first user's ID
      * @param id2 the second user's ID
      * @throws IllegalArgumentException if either user does not exist or friendship already exists
-     * @throws RepositoryException if a database error occurs
+     * @throws RepositoryException      if a database error occurs
      */
     public void addPrietenie(Long id1, Long id2) {
         repoUtilizatori.findOne(id1)
@@ -143,19 +180,22 @@ public class ReteaService {
         repoPrietenii.save(p).ifPresent(existing -> {
             throw new IllegalArgumentException("Prietenia dintre acesti utilizatori exista deja!");
         });
+        notifyObservers(new EntityChangeEvent(ChangeEventType.ADD, p));
     }
 
     /**
      * Removes a friendship between two users.
+     *
      * @param id1 the first user's ID
      * @param id2 the second user's ID
      * @throws IllegalArgumentException if the friendship does not exist
-     * @throws RepositoryException if a database error occurs
+     * @throws RepositoryException      if a database error occurs
      */
     public void removePrietenie(Long id1, Long id2) {
         Prietenie dummy = new Prietenie(id1, id2);
-        repoPrietenii.delete(dummy.getId())
+        Prietenie deleted = repoPrietenii.delete(dummy.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Prietenia specificata nu exista!"));
+        notifyObservers(new EntityChangeEvent(ChangeEventType.DELETE, deleted));
     }
 
     public List<Utilizator> getAllUtilizatori() {
@@ -254,6 +294,7 @@ public class ReteaService {
                 .map(ArrayList::new)
                 .orElseGet(ArrayList::new);
     }
+
     /**
      * Retrieves a page of users from the repository.
      *
@@ -292,5 +333,97 @@ public class ReteaService {
             return prietenieDbRepo.findFriendsOnPage(userId, pageable);
         }
         throw new UnsupportedOperationException("Paginarea prietenilor este disponibila doar pentru repository.type=DATABASE.");
+    }
+
+    /**
+     * Sends a friend request from one user to another, enforcing all business rules:
+     * cannot send to self, to an existing friend, or if a PENDING request already exists in either direction.
+     *
+     * @param fromId ID of the sender
+     * @param toId   ID of the recipient
+     * @throws IllegalArgumentException if any business rule is violated
+     */
+    public void trimiteCererePrietenie(Long fromId, Long toId) {
+        if (fromId == null || toId == null) {
+            throw new IllegalArgumentException("ID-urile utilizatorilor nu pot fi null!");
+        }
+        if (fromId.equals(toId)) {
+            throw new IllegalArgumentException("Nu iti poti trimite cerere de prietenie tie insuti!");
+        }
+
+        Utilizator from = repoUtilizatori.findOne(fromId)
+                .orElseThrow(() -> new IllegalArgumentException("Expeditorul cu ID " + fromId + " nu exista!"));
+        Utilizator to = repoUtilizatori.findOne(toId)
+                .orElseThrow(() -> new IllegalArgumentException("Destinatarul cu ID " + toId + " nu exista!"));
+
+        Long minId = Math.min(fromId, toId);
+        Long maxId = Math.max(fromId, toId);
+        if (repoPrietenii.findOne(new Tuple<>(minId, maxId)).isPresent()) {
+            throw new IllegalArgumentException("Acesti utilizatori sunt deja prieteni!");
+        }
+
+        if (repoCereri instanceof CererePrietenieDbRepository cereriDbRepo) {
+            if (cereriDbRepo.existsPendingBetween(fromId, toId)) {
+                throw new IllegalArgumentException("Exista deja o cerere de prietenie PENDING intre acesti utilizatori!");
+            }
+        }
+
+        CererePrietenie cerere = new CererePrietenie(from, to);
+        repoCereri.save(cerere);
+        notifyObservers(new EntityChangeEvent(ChangeEventType.ADD, cerere));
+    }
+
+    /**
+     * Allows the recipient of a PENDING friend request to approve or reject it once.
+     * If approved, the corresponding friendship is saved.
+     *
+     * @param requestId   ID of the friend request
+     * @param responderId ID of the user attempting to respond (must be the recipient)
+     * @param newStatus   APPROVED or REJECTED
+     * @throws IllegalArgumentException if rules are violated
+     */
+    public void raspundeCererePrietenie(Long requestId, Long responderId, FriendRequestStatus newStatus) {
+        if (requestId == null || responderId == null || newStatus == null) {
+            throw new IllegalArgumentException("Parametrii raspunsului nu pot fi null!");
+        }
+        if (newStatus == FriendRequestStatus.PENDING) {
+            throw new IllegalArgumentException("Raspunsul trebuie sa fie APPROVED sau REJECTED!");
+        }
+
+        CererePrietenie cerere = repoCereri.findOne(requestId)
+                .orElseThrow(() -> new IllegalArgumentException("Cererea de prietenie nu exista!"));
+
+        if (!cerere.getTo().getId().equals(responderId)) {
+            throw new IllegalArgumentException("Doar destinatarul cererii poate raspunde la aceasta!");
+        }
+
+        if (cerere.getStatus() != FriendRequestStatus.PENDING) {
+            throw new IllegalArgumentException("Aceasta cerere a primit deja un raspuns (" + cerere.getStatus() + ")!");
+        }
+
+        cerere.setStatus(newStatus);
+        repoCereri.update(cerere);
+
+        if (newStatus == FriendRequestStatus.APPROVED) {
+            addPrietenie(cerere.getFrom().getId(), cerere.getTo().getId());
+        } else {
+            notifyObservers(new EntityChangeEvent(ChangeEventType.UPDATE, cerere));
+        }
+    }
+
+    /**
+     * Retrieves all friend requests received by a specific user.
+     *
+     * @param userId ID of the recipient user
+     * @return list of received friend requests
+     */
+    public List<CererePrietenie> getCereriPrimite(Long userId) {
+        if (userId == null) {
+            throw new IllegalArgumentException("ID-ul utilizatorului nu poate fi null!");
+        }
+        if (repoCereri instanceof CererePrietenieDbRepository cereriDbRepo) {
+            return cereriDbRepo.findReceivedByUser(userId);
+        }
+        throw new UnsupportedOperationException("Cererile de prietenie sunt disponibile doar pentru DATABASE.");
     }
 }

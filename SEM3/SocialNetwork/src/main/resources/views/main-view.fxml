@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="gui.MainController"
+            prefWidth="1050" prefHeight="650">
+
+    <padding>
+        <Insets top="12" right="12" bottom="12" left="12"/>
+    </padding>
+
+    <left>
+        <VBox spacing="10" prefWidth="420">
+            <padding>
+                <Insets right="12"/>
+            </padding>
+            <Label text="Utilizatori (Selecteaza utilizatorul curent)" style="-fx-font-weight: bold; -fx-font-size: 14px;"/>
+
+            <TableView fx:id="usersTable" VBox.vgrow="ALWAYS">
+                <columns>
+                    <TableColumn fx:id="colUserId" text="ID" prefWidth="60"/>
+                    <TableColumn fx:id="colUserFirstName" text="Prenume" prefWidth="165"/>
+                    <TableColumn fx:id="colUserLastName" text="Nume" prefWidth="165"/>
+                </columns>
+            </TableView>
+
+            <HBox spacing="10" alignment="CENTER">
+                <Button fx:id="btnPrevUsers" text="&lt; Inapoi" onAction="#handlePrevUsers"/>
+                <Label fx:id="lblUsersPage" text="Pagina 0 din 0"/>
+                <Button fx:id="btnNextUsers" text="Inainte &gt;" onAction="#handleNextUsers"/>
+            </HBox>
+
+            <HBox spacing="8" alignment="CENTER">
+                <Button text="Adauga" onAction="#handleAddUser"/>
+                <Button text="Modifica" onAction="#handleEditUser"/>
+                <Button text="Sterge" onAction="#handleDeleteUser"/>
+            </HBox>
+        </VBox>
+    </left>
+
+    <center>
+        <VBox spacing="14">
+            <Label fx:id="lblSelectedUser" text="Utilizator curent: niciunul selectat"
+                   style="-fx-font-weight: bold; -fx-font-size: 14px;"/>
+
+            <!-- Sectiunea Prieteni (paginat) -->
+            <VBox spacing="8" VBox.vgrow="ALWAYS">
+                <Label text="Prietenii utilizatorului curent" style="-fx-font-weight: bold;"/>
+                <TableView fx:id="friendsTable" VBox.vgrow="ALWAYS">
+                    <columns>
+                        <TableColumn fx:id="colFriendId" text="ID" prefWidth="60"/>
+                        <TableColumn fx:id="colFriendFirstName" text="Prenume" prefWidth="200"/>
+                        <TableColumn fx:id="colFriendLastName" text="Nume" prefWidth="200"/>
+                    </columns>
+                </TableView>
+                <HBox spacing="10" alignment="CENTER">
+                    <Button fx:id="btnPrevFriends" text="&lt; Inapoi" onAction="#handlePrevFriends"/>
+                    <Label fx:id="lblFriendsPage" text="Pagina 0 din 0"/>
+                    <Button fx:id="btnNextFriends" text="Inainte &gt;" onAction="#handleNextFriends"/>
+                </HBox>
+            </VBox>
+
+            <!-- Sectiunea Trimitere Cerere -->
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <Label text="Trimite cerere catre ID utilizator:"/>
+                <TextField fx:id="txtTargetUserId" promptText="ex: 2" prefWidth="90"/>
+                <Button text="Trimite cerere" onAction="#handleSendRequest"/>
+            </HBox>
+
+            <!-- Sectiunea Cereri Primite -->
+            <VBox spacing="8" VBox.vgrow="ALWAYS">
+                <Label text="Cereri de prietenie primite" style="-fx-font-weight: bold;"/>
+                <TableView fx:id="requestsTable" VBox.vgrow="ALWAYS">
+                    <columns>
+                        <TableColumn fx:id="colReqId" text="ID" prefWidth="50"/>
+                        <TableColumn fx:id="colReqFrom" text="De la" prefWidth="180"/>
+                        <TableColumn fx:id="colReqStatus" text="Status" prefWidth="110"/>
+                        <TableColumn fx:id="colReqDate" text="Data" prefWidth="180"/>
+                    </columns>
+                </TableView>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Button text="Accepta (APPROVED)" onAction="#handleApproveRequest"/>
+                    <Button text="Respinge (REJECTED)" onAction="#handleRejectRequest"/>
+                </HBox>
+            </VBox>
+        </VBox>
+    </center>
+</BorderPane>
