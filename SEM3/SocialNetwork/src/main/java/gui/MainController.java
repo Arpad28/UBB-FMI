@@ -5,6 +5,7 @@ import Domain.FriendRequestStatus;
 import Domain.Utilizator;
 import Domain.validators.ValidationException;
 import Repository.RepositoryException;
+import Service.RaportService;
 import Service.ReteaService;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -32,7 +33,7 @@ import java.util.List;
 import java.util.stream.StreamSupport;
 
 /**
- * Main GUI controller managing paginated users, friends, and friend requests.
+ * Main GUI controller managing paginated users, friends, friend requests, and reports navigation.
  */
 public class MainController implements Observer<EntityChangeEvent> {
 
@@ -69,6 +70,7 @@ public class MainController implements Observer<EntityChangeEvent> {
     private final ObservableList<CererePrietenie> requestsModel = FXCollections.observableArrayList();
 
     private ReteaService service;
+    private RaportService raportService;
     private Stage primaryStage;
     private int pageSize = 2;
 
@@ -117,14 +119,16 @@ public class MainController implements Observer<EntityChangeEvent> {
     }
 
     /**
-     * Injects the service, primary stage, and page size, then registers as observer and loads data.
+     * Injects the services, primary stage, and page size, then registers as observer and loads data.
      *
-     * @param service      the social network service
-     * @param primaryStage the main application stage
-     * @param pageSize     number of items per page from config.properties
+     * @param service       the social network service
+     * @param raportService the reports service
+     * @param primaryStage  the main application stage
+     * @param pageSize      number of items per page from config.properties
      */
-    public void setService(ReteaService service, Stage primaryStage, int pageSize) {
+    public void setService(ReteaService service, RaportService raportService, Stage primaryStage, int pageSize) {
         this.service = service;
+        this.raportService = raportService;
         this.primaryStage = primaryStage;
         this.pageSize = pageSize;
         this.service.addObserver(this);
@@ -301,6 +305,28 @@ public class MainController implements Observer<EntityChangeEvent> {
             dialogStage.showAndWait();
         } catch (IOException e) {
             MessageAlert.showErrorMessage(primaryStage, "Nu s-a putut deschide fereastra de editare: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Opens the Reports modal window for the currently selected user.
+     */
+    @FXML
+    private void handleOpenReports() {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/views/reports-view.fxml"));
+            Stage reportsStage = new Stage();
+            reportsStage.setTitle("Rapoarte Retea de Socializare");
+            reportsStage.initModality(Modality.WINDOW_MODAL);
+            reportsStage.initOwner(primaryStage);
+            reportsStage.setScene(new Scene(loader.load()));
+
+            ReportsController controller = loader.getController();
+            controller.setService(raportService, selectedUser, reportsStage);
+
+            reportsStage.showAndWait();
+        } catch (IOException e) {
+            MessageAlert.showErrorMessage(primaryStage, "Nu s-a putut deschide fereastra de rapoarte: " + e.getMessage());
         }
     }
 

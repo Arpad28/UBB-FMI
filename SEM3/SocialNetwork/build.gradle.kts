@@ -27,13 +27,22 @@ application {
     mainClass.set("gui.StartApplication")
 }
 
-dependencies {
-    testImplementation(platform("org.junit:junit-bom:5.10.0"))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    implementation("org.postgresql:postgresql:42.7.7")
+tasks.compileTestJava {
+    modularity.inferModulePath.set(false)
 }
 
 tasks.test {
     useJUnitPlatform()
+    modularity.inferModulePath.set(false)
+    testLogging {
+        events("passed", "skipped", "failed")
+    }
+}
+dependencies {
+    testImplementation(platform("org.junit:junit-bom:5.11.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("org.mockito:mockito-junit-jupiter:5.14.2")
+    implementation("org.postgresql:postgresql:42.7.7")
 }

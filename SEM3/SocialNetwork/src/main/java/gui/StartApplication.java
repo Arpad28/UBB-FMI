@@ -12,6 +12,7 @@ import Domain.validators.Validator;
 import Repository.Repository;
 import Repository.RepositoryException;
 import Repository.RepositoryFactory;
+import Service.RaportService;
 import Service.ReteaService;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
@@ -49,14 +50,15 @@ public class StartApplication extends Application {
             Repository<Long, CererePrietenie> repoCereri = factory.createCererePrietenieRepository(cerereValidator);
 
             ReteaService service = new ReteaService(repoUtilizatori, repoPrietenii, repoCereri);
+            RaportService raportService = new RaportService(repoUtilizatori, repoPrietenii, repoCereri);
 
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/views/main-view.fxml"));
             Scene scene = new Scene(loader.load());
 
             MainController controller = loader.getController();
-            controller.setService(service, primaryStage, factory.getPageSize());
+            controller.setService(service, raportService, primaryStage, factory.getPageSize());
 
-            primaryStage.setTitle("Retea de Socializare - Lab 7");
+            primaryStage.setTitle("Retea de Socializare - Lab 8");
             primaryStage.setScene(scene);
             primaryStage.show();
         } catch (IOException | RepositoryException | IllegalArgumentException e) {

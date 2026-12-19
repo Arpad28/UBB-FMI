@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.chart.*?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="gui.ReportsController"
+            prefWidth="900" prefHeight="600">
+
+    <top>
+        <HBox spacing="10" alignment="CENTER_LEFT">
+            <padding>
+                <Insets top="12" right="12" bottom="8" left="12"/>
+            </padding>
+            <Label fx:id="lblCurrentUser" text="Utilizator curent: -"
+                   style="-fx-font-weight: bold; -fx-font-size: 14px;"/>
+        </HBox>
+    </top>
+
+    <center>
+        <TabPane tabClosingPolicy="UNAVAILABLE">
+            <!-- R1: Istoric pe o perioada -->
+            <Tab text="R1: Istoric perioada">
+                <VBox spacing="10">
+                    <padding>
+                        <Insets top="12" right="12" bottom="12" left="12"/>
+                    </padding>
+                    <HBox spacing="10" alignment="CENTER_LEFT">
+                        <Label text="De la:"/>
+                        <DatePicker fx:id="dpFrom"/>
+                        <Label text="Pana la:"/>
+                        <DatePicker fx:id="dpTo"/>
+                        <Button text="Genereaza raport" onAction="#handleGenerateR1"/>
+                    </HBox>
+                    <TableView fx:id="r1Table" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="colR1Date" text="Data" prefWidth="150"/>
+                            <TableColumn fx:id="colR1Type" text="Tip" prefWidth="150"/>
+                            <TableColumn fx:id="colR1Details" text="Detalii" prefWidth="360"/>
+                            <TableColumn fx:id="colR1Status" text="Status" prefWidth="120"/>
+                        </columns>
+                    </TableView>
+                </VBox>
+            </Tab>
+
+            <!-- R2: Top N utilizatori -->
+            <Tab text="R2: Top N utilizatori">
+                <VBox spacing="10">
+                    <padding>
+                        <Insets top="12" right="12" bottom="12" left="12"/>
+                    </padding>
+                    <HBox spacing="10" alignment="CENTER_LEFT">
+                        <Label text="Top N:"/>
+                        <Spinner fx:id="spinnerTopN" prefWidth="90"/>
+                        <Button text="Genereaza raport" onAction="#handleGenerateR2"/>
+                    </HBox>
+                    <TableView fx:id="r2Table" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="colR2Id" text="ID" prefWidth="80"/>
+                            <TableColumn fx:id="colR2Name" text="Utilizator" prefWidth="320"/>
+                            <TableColumn fx:id="colR2Count" text="Nr. Prieteni" prefWidth="150"/>
+                        </columns>
+                    </TableView>
+                </VBox>
+            </Tab>
+
+            <!-- R3: Sugestii de prietenie -->
+            <Tab text="R3: Sugestii prietenie">
+                <VBox spacing="10">
+                    <padding>
+                        <Insets top="12" right="12" bottom="12" left="12"/>
+                    </padding>
+                    <HBox spacing="10" alignment="CENTER_LEFT">
+                        <Button text="Calculeaza sugestii" onAction="#handleGenerateR3"/>
+                    </HBox>
+                    <TableView fx:id="r3Table" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="colR3Id" text="ID" prefWidth="80"/>
+                            <TableColumn fx:id="colR3Name" text="Utilizator sugerat" prefWidth="320"/>
+                            <TableColumn fx:id="colR3Mutual" text="Prieteni comuni" prefWidth="150"/>
+                        </columns>
+                    </TableView>
+                </VBox>
+            </Tab>
+
+            <!-- R4: Statistici -->
+            <Tab text="R4: Statistici">
+                <VBox spacing="10">
+                    <padding>
+                        <Insets top="12" right="12" bottom="12" left="12"/>
+                    </padding>
+                    <HBox spacing="10" alignment="CENTER_LEFT">
+                        <Button text="Genereaza statistici" onAction="#handleGenerateR4"/>
+                    </HBox>
+                    <HBox spacing="15" VBox.vgrow="ALWAYS">
+                        <PieChart fx:id="pieRequests" title="Cereri pe status" HBox.hgrow="ALWAYS"/>
+                        <BarChart fx:id="barFriendships" title="Prietenii noi pe luni" HBox.hgrow="ALWAYS" legendVisible="false">
+                            <xAxis>
+                                <CategoryAxis label="Luna"/>
+                            </xAxis>
+                            <yAxis>
+                                <NumberAxis label="Nr. prietenii"/>
+                            </yAxis>
+                        </BarChart>
+                    </HBox>
+                </VBox>
+            </Tab>
+        </TabPane>
+    </center>
+</BorderPane>
