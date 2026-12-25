@@ -9,9 +9,13 @@ import Domain.validators.PrietenieValidator;
 import Domain.validators.UtilizatorValidator;
 import Domain.validators.ValidationException;
 import Domain.validators.Validator;
+import Repository.MessageDbRepository;
 import Repository.Repository;
 import Repository.RepositoryException;
 import Repository.RepositoryFactory;
+import Repository.UtilizatorDbRepository;
+import Service.AuthService;
+import Service.MessageService;
 import Service.RaportService;
 import Service.ReteaService;
 import javafx.application.Application;
@@ -20,21 +24,27 @@ import javafx.scene.Scene;
 import javafx.stage.Stage;
 
 import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * JavaFX application entry point. Builds repositories and services via RepositoryFactory
- * and injects them into the main GUI controller.
+ * JavaFX application entry point. Creates repositories, services, and a shared ExecutorService,
+ * then opens the login window.
  */
 public class StartApplication extends Application {
 
+    private ExecutorService executor;
+
     /**
-     * Initializes the services and displays the primary JavaFX window.
+     * Initializes repositories, services, and displays the login stage.
      *
      * @param primaryStage the primary stage provided by JavaFX
      */
     @Override
     public void start(Stage primaryStage) {
         try {
+            executor = Executors.newFixedThreadPool(4);
+
             Validator<Utilizator> userValidator = new UtilizatorValidator()
                     .andThen(u -> {
                         if (u.getFirstName().length() < 2 || u.getLastName().length() < 2) {
@@ -48,21 +58,35 @@ public class StartApplication extends Application {
             Repository<Long, Utilizator> repoUtilizatori = factory.createUtilizatorRepository(userValidator);
             Repository<Tuple<Long, Long>, Prietenie> repoPrietenii = factory.createPrietenieRepository(prietenieValidator);
             Repository<Long, CererePrietenie> repoCereri = factory.createCererePrietenieRepository(cerereValidator);
+            MessageDbRepository repoMessages = factory.createMessageRepository();
 
-            ReteaService service = new ReteaService(repoUtilizatori, repoPrietenii, repoCereri);
+            ReteaService reteaService = new ReteaService(repoUtilizatori, repoPrietenii, repoCereri);
             RaportService raportService = new RaportService(repoUtilizatori, repoPrietenii, repoCereri);
+            MessageService messageService = new MessageService(repoMessages, repoUtilizatori, repoPrietenii, executor);
+            AuthService authService = new AuthService((UtilizatorDbRepository) repoUtilizatori);
 
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/views/main-view.fxml"));
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/views/login-view.fxml"));
             Scene scene = new Scene(loader.load());
 
-            MainController controller = loader.getController();
-            controller.setService(service, raportService, primaryStage, factory.getPageSize());
+            LoginController controller = loader.getController();
+            controller.setServices(authService, reteaService, messageService, raportService,
+                    primaryStage, factory.getPageSize());
 
-            primaryStage.setTitle("Retea de Socializare - Lab 8");
+            primaryStage.setTitle("Autentificare - Retea de Socializare");
             primaryStage.setScene(scene);
             primaryStage.show();
         } catch (IOException | RepositoryException | IllegalArgumentException e) {
             MessageAlert.showErrorMessage(primaryStage, "Eroare la pornirea aplicatiei: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Shuts down the shared ExecutorService cleanly when the application exits.
+     */
+    @Override
+    public void stop() {
+        if (executor != null && !executor.isShutdown()) {
+            executor.shutdown();
         }
     }
 

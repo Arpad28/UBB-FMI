@@ -14,5 +14,6 @@ module socialnetwork {
     exports Repository;
     exports Service;
     exports util.paging;
+    exports utils;
     exports utils.observer;
 }

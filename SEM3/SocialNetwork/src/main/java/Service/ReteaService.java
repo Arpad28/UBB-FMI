@@ -14,6 +14,7 @@ import util.paging.Page;
 import util.paging.Pageable;
 import utils.observer.ChangeEventType;
 import utils.observer.EntityChangeEvent;
+import utils.observer.FriendRequestEvent;
 import utils.observer.Observable;
 import utils.observer.Observer;
 
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -34,13 +36,14 @@ import java.util.stream.StreamSupport;
 
 /**
  * Service class handling business logic for the social network.
- * Implements Observable to notify GUI controllers whenever entities change.
+ * Implements Observable to notify GUI controllers whenever entities or friend requests change.
  */
 public class ReteaService implements Observable<EntityChangeEvent> {
     private final Repository<Long, Utilizator> repoUtilizatori;
     private final Repository<Tuple<Long, Long>, Prietenie> repoPrietenii;
     private final Repository<Long, CererePrietenie> repoCereri;
-    private final List<Observer<EntityChangeEvent>> observers = new ArrayList<>();
+    private final List<Observer<EntityChangeEvent>> observers = new CopyOnWriteArrayList<>();
+    private final List<Observer<FriendRequestEvent>> friendRequestObservers = new CopyOnWriteArrayList<>();
 
     /**
      * Constructs the ReteaService with user, friendship, and friend request repositories.
@@ -71,6 +74,30 @@ public class ReteaService implements Observable<EntityChangeEvent> {
     @Override
     public void notifyObservers(EntityChangeEvent t) {
         observers.forEach(obs -> obs.update(t));
+    }
+
+    /**
+     * Registers an observer for typed friend request events.
+     *
+     * @param observer the observer to register
+     */
+    public void addFriendRequestObserver(Observer<FriendRequestEvent> observer) {
+        friendRequestObservers.add(observer);
+    }
+
+    /**
+     * Unregisters an observer for typed friend request events.
+     *
+     * @param observer the observer to remove
+     */
+    public void removeFriendRequestObserver(Observer<FriendRequestEvent> observer) {
+        friendRequestObservers.remove(observer);
+    }
+
+    private void notifyFriendRequestObservers(FriendRequestEvent event) {
+        for (Observer<FriendRequestEvent> obs : friendRequestObservers) {
+            obs.update(event);
+        }
     }
 
     private <T> Stream<T> toStream(Iterable<T> iterable) {
@@ -371,11 +398,12 @@ public class ReteaService implements Observable<EntityChangeEvent> {
         CererePrietenie cerere = new CererePrietenie(from, to);
         repoCereri.save(cerere);
         notifyObservers(new EntityChangeEvent(ChangeEventType.ADD, cerere));
+        notifyFriendRequestObservers(new FriendRequestEvent(FriendRequestEvent.Type.SENT, cerere));
     }
 
     /**
      * Allows the recipient of a PENDING friend request to approve or reject it once.
-     * If approved, the corresponding friendship is saved.
+     * If approved, the corresponding friendship is saved and observers are notified.
      *
      * @param requestId   ID of the friend request
      * @param responderId ID of the user attempting to respond (must be the recipient)
@@ -409,6 +437,11 @@ public class ReteaService implements Observable<EntityChangeEvent> {
         } else {
             notifyObservers(new EntityChangeEvent(ChangeEventType.UPDATE, cerere));
         }
+
+        FriendRequestEvent.Type evType = (newStatus == FriendRequestStatus.APPROVED)
+                ? FriendRequestEvent.Type.APPROVED
+                : FriendRequestEvent.Type.REJECTED;
+        notifyFriendRequestObservers(new FriendRequestEvent(evType, cerere));
     }
 
     /**

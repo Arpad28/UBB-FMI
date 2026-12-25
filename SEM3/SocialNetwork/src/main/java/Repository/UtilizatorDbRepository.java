@@ -4,6 +4,7 @@ import Domain.Utilizator;
 import Domain.validators.Validator;
 import util.paging.Page;
 import util.paging.Pageable;
+import utils.PasswordHasher;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -26,10 +27,11 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
 
     /**
      * Constructs a UtilizatorDbRepository with database connection parameters.
+     *
      * @param validator the validator for Utilizator entities
-     * @param url the JDBC connection URL
-     * @param user the database username
-     * @param password the database password
+     * @param url       the JDBC connection URL
+     * @param user      the database username
+     * @param password  the database password
      */
     public UtilizatorDbRepository(Validator<Utilizator> validator, String url, String user, String password) {
         this.validator = validator;
@@ -40,6 +42,7 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
 
     /**
      * Extracts a Utilizator entity from the current row of a ResultSet.
+     *
      * @param rs the active ResultSet
      * @return the reconstructed Utilizator
      * @throws SQLException if a database access error occurs
@@ -48,24 +51,27 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
         Long id = rs.getLong("id");
         String firstName = rs.getString("first_name");
         String lastName = rs.getString("last_name");
-        Utilizator u = new Utilizator(firstName, lastName);
+        String username = rs.getString("username");
+        String parola = rs.getString("parola");
+        Utilizator u = new Utilizator(firstName, lastName, username, parola);
         u.setId(id);
         return u;
     }
 
     /**
      * Finds a user by ID in the database.
+     *
      * @param id the ID of the user (must not be null)
      * @return an Optional containing the user if found, or empty otherwise
      * @throws IllegalArgumentException if id is null
-     * @throws RepositoryException if a database access error occurs
+     * @throws RepositoryException      if a database access error occurs
      */
     @Override
     public Optional<Utilizator> findOne(Long id) {
         if (id == null) {
             throw new IllegalArgumentException("ID-ul nu poate fi null!");
         }
-        String sql = "SELECT id, first_name, last_name FROM users WHERE id = ?";
+        String sql = "SELECT id, first_name, last_name, username, parola FROM users WHERE id = ?";
         try (Connection conn = DriverManager.getConnection(url, user, password);
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
@@ -81,14 +87,38 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
     }
 
     /**
+     * Finds a user by their unique username (including password hash for authentication).
+     *
+     * @param username the unique username
+     * @return Optional containing the user if found
+     * @throws RepositoryException if a database access error occurs
+     */
+    public Optional<Utilizator> findByUsername(String username) {
+        String sql = "SELECT id, first_name, last_name, username, parola FROM users WHERE username = ?";
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, username);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(extractUser(rs));
+                }
+                return Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new RepositoryException("Eroare DB la cautarea utilizatorului dupa username: " + e.getMessage(), e);
+        }
+    }
+
+    /**
      * Retrieves all users from the database.
+     *
      * @return an Iterable of all users
      * @throws RepositoryException if a database access error occurs
      */
     @Override
     public Iterable<Utilizator> findAll() {
         List<Utilizator> users = new ArrayList<>();
-        String sql = "SELECT id, first_name, last_name FROM users";
+        String sql = "SELECT id, first_name, last_name, username, parola FROM users";
         try (Connection conn = DriverManager.getConnection(url, user, password);
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -103,11 +133,13 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
 
     /**
      * Saves a new user in the database and populates its database-generated ID.
+     * Generates a default username and SHA-256 password ("1234") if not provided.
+     *
      * @param entity the user to save (must not be null)
      * @return Optional.empty() if saved successfully
-     * @throws IllegalArgumentException if entity is null
+     * @throws IllegalArgumentException              if entity is null
      * @throws Domain.validators.ValidationException if entity is not valid
-     * @throws RepositoryException if a database error occurs
+     * @throws RepositoryException                   if a database error occurs
      */
     @Override
     public Optional<Utilizator> save(Utilizator entity) {
@@ -116,11 +148,23 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
         }
         validator.validate(entity);
 
-        String sql = "INSERT INTO users (first_name, last_name) VALUES (?, ?)";
+        String uname = (entity.getUsername() != null && !entity.getUsername().isBlank())
+                ? entity.getUsername().trim()
+                : entity.getFirstName().toLowerCase().replaceAll("\\s+", "") + "_" + System.currentTimeMillis();
+        String pass = (entity.getParola() != null && !entity.getParola().isBlank())
+                ? entity.getParola()
+                : PasswordHasher.hash("1234");
+
+        entity.setUsername(uname);
+        entity.setParola(pass);
+
+        String sql = "INSERT INTO users (first_name, last_name, username, parola) VALUES (?, ?, ?, ?)";
         try (Connection conn = DriverManager.getConnection(url, user, password);
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, entity.getFirstName());
             ps.setString(2, entity.getLastName());
+            ps.setString(3, uname);
+            ps.setString(4, pass);
             int affectedRows = ps.executeUpdate();
             if (affectedRows == 0) {
                 return Optional.of(entity);
@@ -138,10 +182,11 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
 
     /**
      * Deletes a user by ID from the database and returns the deleted entity.
+     *
      * @param id the ID of the user to delete (must not be null)
      * @return an Optional containing the deleted user, or empty if no user had the given ID
      * @throws IllegalArgumentException if id is null
-     * @throws RepositoryException if a database error occurs
+     * @throws RepositoryException      if a database error occurs
      */
     @Override
     public Optional<Utilizator> delete(Long id) {
@@ -166,11 +211,12 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
 
     /**
      * Updates an existing user in the database.
+     *
      * @param entity the user to update (must not be null and must have a non-null ID)
      * @return Optional.empty() if updated, or Optional.of(entity) if the user ID does not exist
-     * @throws IllegalArgumentException if entity or its ID is null
+     * @throws IllegalArgumentException              if entity or its ID is null
      * @throws Domain.validators.ValidationException if entity is not valid
-     * @throws RepositoryException if a database error occurs
+     * @throws RepositoryException                   if a database error occurs
      */
     @Override
     public Optional<Utilizator> update(Utilizator entity) {
@@ -191,6 +237,7 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
             throw new RepositoryException("Eroare DB la actualizarea utilizatorului: " + e.getMessage(), e);
         }
     }
+
     /**
      * Retrieves a page of users from the database using SQL LIMIT and OFFSET,
      * along with the total user count on the same database connection.
@@ -206,7 +253,7 @@ public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator
             throw new IllegalArgumentException("Pageable nu poate fi null!");
         }
         List<Utilizator> users = new ArrayList<>();
-        String sqlPage = "SELECT id, first_name, last_name FROM users ORDER BY id LIMIT ? OFFSET ?";
+        String sqlPage = "SELECT id, first_name, last_name, username, parola FROM users ORDER BY id LIMIT ? OFFSET ?";
         String sqlCount = "SELECT COUNT(*) AS count FROM users";
 
         try (Connection connection = DriverManager.getConnection(url, user, password)) {

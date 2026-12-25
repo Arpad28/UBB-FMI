@@ -173,4 +173,21 @@ public class RepositoryFactory {
         String password = properties.getProperty("db.password");
         return new CererePrietenieDbRepository(validator, url, user, password);
     }
+    /**
+     * Creates the PostgreSQL repository for chat messages.
+     *
+     * @return a new MessageDbRepository instance
+     */
+    /**
+     * Creates the PostgreSQL repository for chat messages.
+     *
+     * @return a new MessageDbRepository instance
+     */
+    public MessageDbRepository createMessageRepository() {
+        return new MessageDbRepository(
+                getRequiredProperty("db.url"),
+                getRequiredProperty("db.user"),
+                getRequiredProperty("db.password")
+        );
+    }
 }

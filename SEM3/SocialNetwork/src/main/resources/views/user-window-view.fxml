@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="gui.UserWindowController"
+            prefWidth="1020" prefHeight="650">
+
+    <padding>
+        <Insets top="12" right="12" bottom="12" left="12"/>
+    </padding>
+
+    <top>
+        <HBox spacing="12" alignment="CENTER_LEFT">
+            <padding>
+                <Insets bottom="10"/>
+            </padding>
+            <Label fx:id="lblUserHeader" text="Utilizator"
+                   style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="lblNotification" text=""
+                   style="-fx-text-fill: #1565c0; -fx-font-weight: bold;"/>
+            <Button text="Rapoarte" onAction="#handleOpenReports"/>
+        </HBox>
+    </top>
+
+    <left>
+        <VBox spacing="12" prefWidth="420">
+            <padding>
+                <Insets right="12"/>
+            </padding>
+
+            <!-- Prieteni paginati (selectie multipla pentru trimitere mesaje) -->
+            <VBox spacing="6" VBox.vgrow="ALWAYS">
+                <Label text="Prieteni (Ctrl+Click pentru mai multi destinatari)"
+                       style="-fx-font-weight: bold;"/>
+                <TableView fx:id="friendsTable" VBox.vgrow="ALWAYS">
+                    <columns>
+                        <TableColumn fx:id="colFriendId" text="ID" prefWidth="55"/>
+                        <TableColumn fx:id="colFriendFirstName" text="Prenume" prefWidth="165"/>
+                        <TableColumn fx:id="colFriendLastName" text="Nume" prefWidth="165"/>
+                    </columns>
+                </TableView>
+                <HBox spacing="10" alignment="CENTER">
+                    <Button fx:id="btnPrevFriends" text="&lt; Inapoi" onAction="#handlePrevFriends"/>
+                    <Label fx:id="lblFriendsPage" text="Pagina 0 din 0"/>
+                    <Button fx:id="btnNextFriends" text="Inainte &gt;" onAction="#handleNextFriends"/>
+                </HBox>
+            </VBox>
+
+            <!-- Trimitere cerere de prietenie -->
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Label text="Cerere catre ID:"/>
+                <TextField fx:id="txtRequestTargetId" promptText="ex: 2" prefWidth="70"/>
+                <Button text="Trimite cerere" onAction="#handleSendRequest"/>
+            </HBox>
+
+            <!-- Cereri primite cu indicator real-time -->
+            <VBox spacing="6" VBox.vgrow="ALWAYS">
+                <Label fx:id="lblRequestsHeader" text="Cereri primite"
+                       style="-fx-font-weight: bold;"/>
+                <TableView fx:id="requestsTable" VBox.vgrow="ALWAYS">
+                    <columns>
+                        <TableColumn fx:id="colReqFrom" text="De la" prefWidth="180"/>
+                        <TableColumn fx:id="colReqStatus" text="Status" prefWidth="95"/>
+                        <TableColumn fx:id="colReqDate" text="Data" prefWidth="115"/>
+                    </columns>
+                </TableView>
+                <HBox spacing="8" alignment="CENTER_LEFT">
+                    <Button text="Accepta" onAction="#handleApproveRequest"/>
+                    <Button text="Respinge" onAction="#handleRejectRequest"/>
+                </HBox>
+            </VBox>
+        </VBox>
+    </left>
+
+    <center>
+        <VBox spacing="8">
+            <Label fx:id="lblChatPartner" text="Selecteaza un prieten din lista pentru a deschide chat-ul"
+                   style="-fx-font-size: 14px; -fx-font-weight: bold;"/>
+
+            <ListView fx:id="chatListView" VBox.vgrow="ALWAYS"/>
+
+            <!-- Bara Reply -->
+            <HBox fx:id="replyBox" spacing="8" alignment="CENTER_LEFT" managed="false" visible="false"
+                  style="-fx-background-color: #eef3fb; -fx-padding: 6; -fx-background-radius: 4;">
+                <Label fx:id="lblReplyPreview" text="Raspunzi la:" HBox.hgrow="ALWAYS"/>
+                <Button text="X" onAction="#handleCancelReply"/>
+            </HBox>
+
+            <!-- Trimitere mesaj -->
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <TextField fx:id="txtMessage" promptText="Scrie un mesaj..."
+                           HBox.hgrow="ALWAYS" onAction="#handleSendMessage"/>
+                <Button text="Trimite" onAction="#handleSendMessage" prefWidth="90"/>
+            </HBox>
+        </VBox>
+    </center>
+</BorderPane>

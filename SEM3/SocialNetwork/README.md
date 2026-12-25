@@ -1,73 +1,106 @@
-# Proiect Rețea de Socializare - Detalii de Implementare și Arhitectură
+# Social Network Application (JavaFX & PostgreSQL)
 
-Acest document detaliază alegerile arhitecturale, refactorizările aplicate și principiile de design folosite în implementarea aplicației.
+A desktop social network application built with **Java 21** and **JavaFX**, featuring **PostgreSQL** persistence, **Java Streams** analytics, **JUnit 5 + Mockito** unit testing, real-time notifications via a typed **Observer** pattern, and asynchronous messaging using **`CompletableFuture`**.
 
-## 1. Refactorizare: Trecerea la Java Stream API
+---
 
-Pentru a îmbunătăți lizibilitatea și performanța codului, majoritatea buclelor clasice au fost înlocuite cu operații pe fluxuri de date (Stream API):
+## Key Features
 
-- AbstractFileRepository.loadData: S-a înlocuit citirea clasică (while) cu Files.lines() și IntStream.range() pentru indexarea liniilor, permițând raportarea erorilor direct la numărul liniei corupte.
-- AbstractFileRepository.writeToFile: Bucla for-each a fost înlocuită cu StreamSupport.stream() pe findAll(), mapat în String-uri și salvat simplu cu Files.write().
-- ReteaService.removeUtilizator: Căutarea și ștergerea prieteniilor se face folosind findAll(Predicate). ID-urile sunt extrase prin map() și șterse printr-un forEach() pe lista rezultată.
-- ReteaService.getPrieteniUtilizator: Vechile instrucțiuni if au devenit un pipeline fluent: filter() -> map() -> flatMap(Optional::stream) -> sorted() -> collect().
-- ReteaService.nrComunitati: Bucla for a fost înlocuită de un stream peste nodurile nevizitate folosind filter(), apelul de BFS adăugat prin peek(), finalizat cu operația terminală count().
-- ReteaService.ceaMaiSociabilaComunitate: Memorarea maximului printr-un for clasic s-a transformat direct în .max(Comparator.comparingInt(...)) apelat pe stream.
+### 1. Multi-Window Authentication
+* Secure authentication using a unique `username` and **SHA-256** hashed passwords (`PasswordHasher` / `MessageDigest`), validated strictly in `AuthService`.
+* The login window remains open, allowing multiple users to sign in simultaneously in independent windows (each displaying the authenticated user's name in the title bar).
 
-### Bucle păstrate justificat
-- ConsoleUI: S-a păstrat bucla while(true) pentru meniul interactiv, deoarece aplicația așteaptă constant input de la tastatură până la comanda explicită de exit.
-- ReteaService.bfs: Bucla while(!coada.isEmpty()) a fost păstrată. Algoritmul Breadth-First Search depinde de modificarea dinamică a unei cozi. Forțarea înlocuirii cu un stream ar face codul ilizibil. (Parcurgerea vecinilor în interiorul ei a fost deja optimizată cu stream-uri).
+### 2. Friends, Requests & Community Analysis
+* Full user and friendship management, including graph-based community detection (number of communities and most sociable community via BFS).
+* Paginated friend lists (`Page x of y`) powered by SQL `LIMIT` / `OFFSET` (`findFriendsOnPage`).
+* Friend request workflow (`PENDING` / `APPROVED` / `REJECTED`) with service-level business rules and real-time pending request indicators.
 
-## 2. Programare Funcțională
+### 3. Real-Time Chat & Asynchronous Delivery
+* Chronological conversations loaded in a **single SQL `SELECT`** across `messages` and `message_recipients` with foreign key constraints.
+* Support for multi-recipient messaging (`Ctrl + Click`) and message **replies** (restricted to received messages), rendered with a custom `ListView` `CellFactory` showing sender, timestamp/status, and quoted reply (`Re: ...`).
+* **Asynchronous message sending** using `CompletableFuture.supplyAsync(..., executor)` on a shared `ExecutorService` initialized at startup and shut down cleanly in `stop()`:
+  * simulated 3-second delivery latency without blocking the JavaFX Application Thread;
+  * messages appear immediately in the sender's chat with a sending status, then update with the delivery timestamp inside `thenAccept`;
+  * asynchronous failures (e.g., database unavailable) are caught via `exceptionally`, marking the message as failed and displaying an error alert.
 
-### Interfețe Funcționale Utilizate
-- Validator<T>: Adnotată cu @FunctionalInterface, cu o metodă default adăugată andThen(). Permite compunerea cu noi reguli prin expresii lambda (ex: validarea lungimii numelui direct în Main).
-- Predicate<E>: Folosită direct pentru filtrări în Repository.findAll(Predicate) și în clasa de utilitare CriteriiUtilizator.
-- Function<T, R>: Folosită în RepositoryFactory pentru a înlocui structura switch cu un Map curat care instanțiază repository-urile.
+### 4. Typed Observer Pattern
+* Dedicated typed events (`MessageEvent` and `FriendRequestEvent`) with thread-safe observer lists (`CopyOnWriteArrayList`).
+* Each user window filters only relevant events and updates UI state exclusively via `Platform.runLater`:
+  * incoming messages are appended directly to the `ObservableList` without re-querying the conversation;
+  * accepted friend requests reload only the current page of friends.
+* Automatic observer cleanup (`removeObserver`) on window close (`setOnCloseRequest`).
 
-### Referințe la Metode
-- Metodă statică: CriteriiUtilizator::areIdPar (ca filtru în UI).
-- Metodă de instanță a unui obiect specific: System.out::println (iterări în UI), repoPrietenii::delete, this::createEntityAsString.
-- Metodă de instanță a unui obiect de tip oarecare: Utilizator::getLastName, Prietenie::getId, Optional::stream.
-- Constructor: InMemoryRepository::new (în Factory), ArrayList::new (în Service).
+### 5. Analytics Reports & Unit Testing
+* Dedicated `RaportService` implemented with **Java Streams** and immutable DTOs (`record`):
+  * **Activity History:** chronological timeline of friendships and requests within a date range;
+  * **Top Users:** top `N` users ranked by friend count;
+  * **Friend Suggestions:** recommended connections sorted by mutual friends;
+  * **Network Statistics:** visual summaries using JavaFX `PieChart` and `BarChart`.
+* Database-isolated unit tests in `CererePrietenieServiceTest` (**JUnit 5 + Mockito**).
 
-## 3. Arhitectură și Persistența Datelor
+---
 
-### Folosirea Optional în Repository
-Metodele findOne, save, delete și update returnează acum Optional<E> în loc de entitate sau null. Acest lucru forțează Service-ul să trateze explicit lipsa unui obiect, prevenind erorile de tip NullPointerException. Extragerea se face controlat prin .orElseThrow() sau .ifPresent().
+## Project Structure
 
-### Funcționare Factory și Baze de Date
-- Clasa RepositoryFactory citește fișierul src/main/resources/config.properties folosind try-with-resources.
-- În funcție de proprietatea repository.type, repository-urile se instanțiază automat (MEMORY, DATABASE, FILE).
-- Trecerea la baza de date este complet transparentă pentru Main, UI, Service și Repository, necesitând doar setarea tipului DATABASE în config.properties.
+```text
+src/
+├── main/
+│   ├── java/
+│   │   ├── Domain/              # Utilizator, Prietenie, CererePrietenie, Message, validators, reports (records)
+│   │   ├── Repository/          # RepositoryFactory, *DbRepository (PostgreSQL JDBC)
+│   │   ├── Service/             # AuthService, ReteaService, MessageService, RaportService
+│   │   ├── gui/                 # StartApplication, LoginController, UserWindowController, ReportsController, MainController
+│   │   ├── util/paging/         # Page, Pageable
+│   │   ├── utils/               # PasswordHasher, observer (Observable, Observer, Event, MessageEvent, FriendRequestEvent)
+│   │   └── module-info.java
+│   └── resources/
+│       ├── config.example.properties
+│       └── views/               # login-view.fxml, user-window-view.fxml, main-view.fxml, reports-view.fxml
+└── test/
+    └── java/Service/
+        └── CererePrietenieServiceTest.java
+data/
+└── migration.sql                # SQL migration script for authentication columns and chat tables
+```
 
-### Structura Bazei de Date (PostgreSQL) și Generarea ID-urilor
-Am creat baza de date PostgreSQL socialnetwork cu doua tabele:
-- users: coloana id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY genereaza automat ID-ul la inserare. In UtilizatorDbRepository.save(), folosim Statement.RETURN_GENERATED_KEYS si ps.getGeneratedKeys() pentru a prelua ID-ul generat de PostgreSQL si a-l seta pe obiectul Utilizator (care este apoi afisat in UI). Pentru compatibilitate completa, InMemoryRepository.save() genereaza de asemenea automat max(id) + 1 atunci cand entitatea primita are id == null.
-- friendships: contine cheie primara compusa (id1, id2) si constrangerea CHECK (id1 < id2). Clasa Prietenie normalizeaza perechea de ID-uri cu Math.min si Math.max, garantand respectarea constrangerii.
+---
 
-### Justificare stergere prietenii
-Am ales sa definim cheile straine id1 si id2 catre users(id) cu clauza ON DELETE CASCADE direct in baza de date, pastrand in acelasi timp si curatarea din ReteaService.removeUtilizator(), ca sa evitam prieteniile incorecte.
-- Pastrarea stergerii in Service ramane strict pentru functionalitatea corecta in modurile FILE sau MEMORY.
+## Tech Stack
 
-### Securitate (SQL Injection) si Tratarea Exceptiilor
-- Toate interogarile SQL din UtilizatorDbRepository si PrietenieDbRepository folosesc exclusiv PreparedStatement cu parametri ?, deschise in blocuri try-with-resources.
-- Toate exceptiile SQLException sunt prinse si impachetate in RepositoryException, fiind afisate in ConsoleUI cu un mesaj clar.
+* **Java 21** & **JavaFX 21**
+* **PostgreSQL** (`org.postgresql:postgresql` JDBC driver)
+* **Gradle** (Kotlin DSL)
+* **JUnit 5** & **Mockito**
 
-### Validarea și Gestiunea Fișierelor
-- Dacă fișierul nu există pe disc, aplicația pornește cu repository-ul gol. Fișierul este creat automat la primul apel reușit de save().
-- Liniile corupte (sau invalide) sunt raportate în consola de erori și ignorate, permițând încărcarea restului de date valide.
-- Validarea formatului datelor se face în Repository, asigurând că nu există entități invalide. Validarea de existență logică (ex: prietenii valide) se face în ReteaService.
+---
 
-## 4. Design Patterns și Principii SOLID
+## Setup & Running
 
-### Principii SOLID respectate
-- SRP (Single Responsibility Principle): Fiecare clasă are o singură responsabilitate (ex: fiecare subclasă de AbstractFileRepository știe doar cum să își parseze propria entitate).
-- OCP (Open/Closed Principle): Ierarhia Repository și Factory permit adăugarea de noi metode de stocare fără a modifica codul din Service sau UI.
-- LSP (Liskov Substitution Principle): Orice subtip al interfeței Repository poate înlocui tipul de bază în ReteaService fără a strica funcționalitatea programului.
-- DIP (Dependency Inversion Principle): Modulele de nivel înalt (Service) nu depind de implementări concrete, ci exclusiv de abstractizări (Repository<ID,E>, Validator<E>).
+### 1. PostgreSQL Database
+1. Create a PostgreSQL database named `socialnetwork`.
+2. Run the migration script in `data/migration.sql` to add `username` and `parola` columns to `users` and create the `messages` and `message_recipients` tables.
 
-### Șabloane de Proiectare (Design Patterns)
-- Simple Factory & Singleton: Utilizate în clasa RepositoryFactory, care centralizează crearea repository-urilor pe baza fișierului de configurare.
-- Template Method: Aplicat în AbstractFileRepository. Algoritmul general de citire/scriere (procesele de I/O spre Stream API) este definit în clasa de bază, în timp ce conversia specifică este lăsată claselor copil.
-- Strategy: Implementat prin interfața Validator pentru a decupla logica de validare.
-- Decorator: Utilizat nativ în lucrul cu fluxurile I/O din Java.
+### 2. Local Configuration
+Copy `src/main/resources/config.example.properties` to `src/main/resources/config.properties` and update your local database credentials:
+
+```properties
+repository.type=DATABASE
+db.url=jdbc:postgresql://localhost:5432/socialnetwork
+db.user=postgres
+db.password=YOUR_PASSWORD
+page.size=2
+```
+
+### 3. Run Application & Tests
+
+```powershell
+# Launch the JavaFX application
+.\gradlew run
+
+# Execute unit tests (JUnit 5 + Mockito)
+.\gradlew clean test
+```
+
+### Default Test Accounts (after running `migration.sql`)
+* **Username:** `user1`, `user2`, `user3`, ... (`user` + user ID from the `users` table)
+* **Password:** `1234`
